@@ -16,6 +16,9 @@ jobs:
       - name: Greet
         run: echo "Hello from GitHub Actions!"
 
+      - name: Show THE repo contents Before checkout
+        run: ls -la
+
       # ... or uses a ready-made action ("uses")
       - name: Check out the repo code
         uses: actions/checkout@v4
