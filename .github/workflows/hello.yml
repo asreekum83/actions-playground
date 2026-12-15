@@ -20,6 +20,9 @@ jobs:
       - name: Check out the repo code
         uses: actions/checkout@v4
 
+      - name: Show the repo contents
+        run: ls -la   
+
       - name: Show some context
         run: |
           echo "Triggered by: ${{ github.event_name }}"
