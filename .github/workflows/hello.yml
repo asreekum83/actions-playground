@@ -1,0 +1,31 @@
+# Lesson 1: the smallest useful workflow.
+# A workflow = one YAML file in .github/workflows/
+name: Hello World
+
+# "on" = which events start the workflow
+on:
+  push:                 # every push to any branch
+  workflow_dispatch:    # adds a "Run workflow" button in the Actions tab
+
+jobs:
+  # a job runs on one fresh virtual machine (a "runner")
+  say-hello:
+    runs-on: ubuntu-latest
+    steps:
+      # a step either runs a shell command ("run") ...
+      - name: Greet
+        run: echo "Hello from GitHub Actions!"
+
+      # ... or uses a ready-made action ("uses")
+      - name: Check out the repo code
+        uses: actions/checkout@v4
+
+      - name: Show some context
+        run: |
+          echo "Triggered by: ${{ github.event_name }}"
+          echo "Branch:       ${{ github.ref_name }}"
+          echo "Commit:       ${{ github.sha }}"
+          echo "Actor:        ${{ github.actor }}"
+          echo "Runner OS:    ${{ runner.os }}"
+          echo "Files in repo:"
+          ls -la
