@@ -2,27 +2,27 @@ name: Build Demo
 
 on:
   push:
-    branches: main
-    paths-ignore: '**.md'
+    branches: [main]
+    paths-ignore: ['**.md']
 
   workflow_dispatch:
     inputs:
       python_version:
         description: "Python version to build with"
         type: choice
-		options: ["3.11", "3.12", "3.13"]
-		default: "3.12"
+        options: ["3.11", "3.12", "3.13"]
+        default: "3.12"
 
       build_type:
         description: "Build type"
         type: choice
-		options: [debug, release]
-		default: debug
+        options: [debug, release]
+        default: debug
 
       output_dir:
         description: "Folder for build output"
         type: string
-		default: dist
+        default: dist
 
       run_tests:
         description: "Run tests after build?"
