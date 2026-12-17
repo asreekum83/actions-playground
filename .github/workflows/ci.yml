@@ -11,10 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -23,3 +23,11 @@ jobs:
 
       - name: Run tests
         run: python -m pytest -v
+
+      - name: Explain failure
+        if: failure()
+        run: echo "::error::Tests failed. Open 'Run tests' and search for FAILED"
+
+      - name: Job summary
+        if: always()
+        run: echo "CI finished with status ${{ job.status }}"
