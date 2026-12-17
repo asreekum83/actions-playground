@@ -32,20 +32,29 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
+    # Work out each setting once. On a push the inputs are empty,
+    # so "||" falls back to a default value.
+    env:
+      PYTHON_VERSION: ${{ inputs.python_version || '3.12' }}
+      BUILD_TYPE:     ${{ inputs.build_type || 'debug' }}
+      OUTPUT_DIR:     ${{ inputs.output_dir || 'dist' }}
+      RUN_TESTS:      ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
+
     steps:
       - name: Show build settings
         run: |
           echo "===== BUILD SETTINGS ====="
           echo "Triggered by:   ${{ github.event_name }}"
-          echo "Python version: ${{ inputs.python_version }}"
-          echo "Build type:     ${{ inputs.build_type }}"
-          echo "Output folder:  ${{ inputs.output_dir }}"
-          echo "Run tests:      ${{ inputs.run_tests }}"
+          echo "Python version: $PYTHON_VERSION"
+          echo "Build type:     $BUILD_TYPE"
+          echo "Output folder:  $OUTPUT_DIR"
+          echo "Run tests:      $RUN_TESTS"
 
       - name: Pretend to build
         run: |
-          mkdir -p "${{ inputs.output_dir }}"
-          echo "built with Python ${{ inputs.python_version }} (${{ inputs.build_type }})" > "${{ inputs.output_dir }}/build-info.txt"
+          mkdir -p "$OUTPUT_DIR"
+          echo "built with Python $PYTHON_VERSION ($BUILD_TYPE)" > "$OUTPUT_DIR/build-info.txt"
           echo "Build output:"
-          ls -la "${{ inputs.output_dir }}"
-          cat "${{ inputs.output_dir }}/build-info.txt"
+          ls -la "$OUTPUT_DIR"
+          cat "$OUTPUT_DIR/build-info.txt"
