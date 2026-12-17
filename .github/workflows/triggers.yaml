@@ -1,0 +1,51 @@
+name: Build Demo
+
+on:
+  push:
+    branches: main
+    paths-ignore: '**.md'
+
+  workflow_dispatch:
+    inputs:
+      python_version:
+        description: "Python version to build with"
+        type: choice
+		options: ["3.11", "3.12", "3.13"]
+		default: "3.12"
+
+      build_type:
+        description: "Build type"
+        type: choice
+		options: [debug, release]
+		default: debug
+
+      output_dir:
+        description: "Folder for build output"
+        type: string
+		default: dist
+
+      run_tests:
+        description: "Run tests after build?"
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show build settings
+        run: |
+          echo "===== BUILD SETTINGS ====="
+          echo "Triggered by:   ${{ github.event_name }}"
+          echo "Python version: ${{ inputs.python_version }}"
+          echo "Build type:     ${{ inputs.build_type }}"
+          echo "Output folder:  ${{ inputs.output_dir }}"
+          echo "Run tests:      ${{ inputs.run_tests }}"
+
+      - name: Pretend to build
+        run: |
+          mkdir -p "${{ inputs.output_dir }}"
+          echo "built with Python ${{ inputs.python_version }} (${{ inputs.build_type }})" > "${{ inputs.output_dir }}/build-info.txt"
+          echo "Build output:"
+          ls -la "${{ inputs.output_dir }}"
+          cat "${{ inputs.output_dir }}/build-info.txt"
