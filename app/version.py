@@ -29,7 +29,7 @@ def bump(version, part="patch"):
     if part == "major":
         return f"{major + 1}.0.0"
     if part == "minor":
-        return f"{major}.{minor + 1}.{patch}"
+        return f"{major}.{minor + 1}.0"
     if part == "patch":
         return f"{major}.{minor}.{patch + 1}"
     raise ValueError(f"part must be one of {PARTS}, got {part!r}")
