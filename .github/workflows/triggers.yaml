@@ -53,7 +53,7 @@ jobs:
     steps:
       - name: Show build settings
         run: |
-          echo "===== BUILD SETTINGS ====="
+          echo "===== BUILD SETTINGS v2 ====="
           echo "Triggered by:   ${{ github.event_name }}"
           echo "Python version: $PYTHON_VERSION"
           echo "Build type:     $BUILD_TYPE"
