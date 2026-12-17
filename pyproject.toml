@@ -1,0 +1,5 @@
+# Settings for pytest. "pythonpath" lets the tests do "from app.version import ..."
+# no matter how pytest is started (plain "pytest" or "python -m pytest").
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
