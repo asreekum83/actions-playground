@@ -14,7 +14,7 @@ PARTS = ("major", "minor", "patch")
 def parse(version):
     """Turn "1.4.2" (or "v1.4.2") into the numbers (1, 4, 2).
 
-    Raises the ValueError if the text is not a valid version.
+    Raises ValueError if the text is not a valid version.
     """
     pieces = version.strip().lstrip("v").split(".")
     if len(pieces) != 3 or not all(p.isdigit() for p in pieces):
@@ -35,7 +35,7 @@ def bump(version, part="patch"):
     raise ValueError(f"part must be one of {PARTS}, got {part!r}")
 
 
-# Lets you run it from the command link: check:
+# Lets you run it from the command line:
 #   python -m app.version 1.4.2 minor     ->  1.5.0
 if __name__ == "__main__":
     if len(sys.argv) not in (2, 3):
