@@ -9,10 +9,11 @@ on:
   pull_request:
     branches: [main]
 
-  # Cron is always UTC. Every 15 min is TEMPORARY, for testing.
-  # Change back to "30 3 * * *" (03:30 UTC = 09:00 IST) afterwards.
-  schedule:
-    - cron: "*/15 * * * *"
+  # Schedule switched off after testing (Lesson 2).
+  # Cron is always UTC. To turn it back on, remove the "#" from the two lines below.
+  # "30 3 * * *" = every day at 03:30 UTC = 09:00 IST.
+  # schedule:
+  #   - cron: "30 3 * * *"
 
   workflow_dispatch:
     inputs:
