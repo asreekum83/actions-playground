@@ -9,3 +9,6 @@ build/
 *.egg-info/
 .coverage
 htmlcov/
+
+# Claude's local project memory (keep private)
+CLAUDE.md
