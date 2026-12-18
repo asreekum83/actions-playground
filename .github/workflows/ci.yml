@@ -5,10 +5,12 @@ on:
     branches: [main, 'feature/**']   # main + any feature/... branch
   pull_request:
     branches: [main]                 # PRs that target main
+  workflow_dispatch:                 # Run workflow button: re-run without a code change
 
 env:                                 # ① workflow level: every job, every step
-  APP_NAME: version-tool
+  APP_NAME: ${{ vars.APP_NAME || 'version-tool' }}   # from repo variable, with fallback
   BUILD_TYPE: release
+  BUMP_PART: ${{ vars.BUMP_PART || 'patch' }}        # from repo variable, with fallback
 
 jobs:
   test:
@@ -40,7 +42,7 @@ jobs:
           echo "Log:   $LOG_LEVEL"
 
       - name: Work out next version  # saves a value for later steps
-        run: echo "APP_VERSION=$(python -m app.version 1.4.2 minor)" >> "$GITHUB_ENV"
+        run: echo "APP_VERSION=$(python -m app.version 1.4.2 $BUMP_PART)" >> "$GITHUB_ENV"
 
       - name: Use it
         run: |
