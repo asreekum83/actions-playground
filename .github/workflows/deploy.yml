@@ -37,5 +37,4 @@ jobs:
           echo "Environment:  ${{ inputs.environment }}"
           echo "Target:       ${{ vars.DEPLOY_URL }}"
           echo "Token length: ${#DEPLOY_TOKEN}"
-          echo "Caller's \$APP_NAME here: '$APP_NAME'"   # demo: caller's env does NOT reach us
           echo "Deploying dist/${{ inputs.app-name }}-${{ inputs.version }}.zip"
