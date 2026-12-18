@@ -17,6 +17,8 @@ jobs:
   # ---------------------------------------------------------------
   build:
     runs-on: ubuntu-latest
+    outputs:                                             # ② publish to other jobs
+      version: ${{ steps.ver.outputs.version }}          #   job output ← step output
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -27,7 +29,11 @@ jobs:
           python-version: "3.12"
 
       - name: Work out next version
-        run: echo "APP_VERSION=$(python -m app.version 1.4.2 $BUMP_PART)" >> "$GITHUB_ENV"
+        id: ver                                          # a name for this step
+        run: |
+          V=$(python -m app.version 1.4.2 $BUMP_PART)
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"         # for later steps in THIS job
+          echo "version=$V" >> "$GITHUB_OUTPUT"          # ① for OTHER jobs
 
       - name: Build (pretend)
         run: |
@@ -68,8 +74,10 @@ jobs:
   # 3. DEPLOY: pretend to ship it
   # ---------------------------------------------------------------
   deploy:
-    needs: test                      # wait for ALL test matrix jobs to succeed
+    needs: [build, test]             # list build too, to read its outputs
     runs-on: ubuntu-latest
+    env:                                                 # ③ read build's output
+      APP_VERSION: ${{ needs.build.outputs.version }}
     steps:
       - name: Deploy (pretend)
         env:
