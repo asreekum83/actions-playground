@@ -81,11 +81,14 @@ jobs:
         run: echo "::error::Tests failed. Open 'Run tests' and search for FAILED"
 
   # ---------------------------------------------------------------
-  # 3. DEPLOY: download the package built by "build" and ship it
+  # 3. DEPLOY TO STAGING: automatic, after the tests pass
   # ---------------------------------------------------------------
-  deploy:
+  deploy-staging:
     needs: [build, test]             # list build too, to read its outputs
     runs-on: ubuntu-latest
+    environment:
+      name: staging                  # use the staging environment's vars + secrets
+      url: ${{ vars.DEPLOY_URL }}    # clickable link on the run page
     env:
       APP_VERSION: ${{ needs.build.outputs.version }}
     steps:
@@ -97,9 +100,37 @@ jobs:
 
       - name: Deploy (pretend)
         env:
-          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}   # step level only
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}   # the STAGING secret
         run: |
           if [ -z "$DEPLOY_TOKEN" ]; then echo "::error::DEPLOY_TOKEN is not set"; exit 1; fi
-          ls -la dist
-          cat dist/build-info.txt
+          echo "Target:       ${{ vars.DEPLOY_URL }}"
+          echo "Token length: ${#DEPLOY_TOKEN}"
+          echo "Deploying dist/$APP_NAME-$APP_VERSION.zip"
+
+  # ---------------------------------------------------------------
+  # 4. DEPLOY TO PRODUCTION: after staging succeeds
+  # ---------------------------------------------------------------
+  deploy-production:
+    needs: [build, deploy-staging]   # build for the version, staging for the order
+    if: github.ref == 'refs/heads/main'   # only attempt it from main (feature branches/PRs: skipped)
+    runs-on: ubuntu-latest
+    environment:
+      name: production               # use the production environment's vars + secrets
+      url: ${{ vars.DEPLOY_URL }}
+    env:
+      APP_VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@v8
+        with:
+          name: app-package
+          path: dist/
+
+      - name: Deploy (pretend)
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}   # the PRODUCTION secret
+        run: |
+          if [ -z "$DEPLOY_TOKEN" ]; then echo "::error::DEPLOY_TOKEN is not set"; exit 1; fi
+          echo "Target:       ${{ vars.DEPLOY_URL }}"
+          echo "Token length: ${#DEPLOY_TOKEN}"
           echo "Deploying dist/$APP_NAME-$APP_VERSION.zip"

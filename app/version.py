@@ -1,4 +1,4 @@
-"""A tiny semantic-version helper, used to practise CI.
+"""A tiny semantic-version helper, which can be used to practise CI.
 
 Semantic versions look like MAJOR.MINOR.PATCH, for example 1.4.2:
   - patch: bug fixes            1.4.2 -> 1.4.3
