@@ -9,6 +9,10 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false               # keep the other versions running if one fails
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]   # one job per version, in parallel
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -16,7 +20,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
@@ -30,4 +34,4 @@ jobs:
 
       - name: Job summary
         if: always()
-        run: echo "CI finished with status ${{ job.status }}"
+        run: echo "CI finished on Python ${{ matrix.python-version }} with status ${{ job.status }}"
