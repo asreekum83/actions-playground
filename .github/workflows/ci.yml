@@ -39,6 +39,7 @@ jobs:
   # 2. TEST: run the tests on 3 Python versions
   # ---------------------------------------------------------------
   test:
+    needs: build                     # wait for build to succeed
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false               # keep the other versions running if one fails
@@ -67,6 +68,7 @@ jobs:
   # 3. DEPLOY: pretend to ship it
   # ---------------------------------------------------------------
   deploy:
+    needs: test                      # wait for ALL test matrix jobs to succeed
     runs-on: ubuntu-latest
     steps:
       - name: Deploy (pretend)
