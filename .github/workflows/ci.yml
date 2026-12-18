@@ -6,9 +6,15 @@ on:
   pull_request:
     branches: [main]                 # PRs that target main
 
+env:                                 # ① workflow level: every job, every step
+  APP_NAME: version-tool
+  BUILD_TYPE: release
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:                             # ② job level: every step in this job
+      BUILD_TYPE: debug              #   overrides "release" from ①
     strategy:
       fail-fast: false               # keep the other versions running if one fails
       matrix:
@@ -24,6 +30,22 @@ jobs:
 
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
+
+      - name: Show build info
+        env:                         # ③ step level: this step only
+          LOG_LEVEL: verbose
+        run: |
+          echo "App:   $APP_NAME"
+          echo "Build: $BUILD_TYPE"
+          echo "Log:   $LOG_LEVEL"
+
+      - name: Work out next version  # saves a value for later steps
+        run: echo "APP_VERSION=$(python -m app.version 1.4.2 minor)" >> "$GITHUB_ENV"
+
+      - name: Use it
+        run: |
+          echo "Building $APP_NAME $APP_VERSION ($BUILD_TYPE)"
+          echo "Log: $LOG_LEVEL"
 
       - name: Run tests
         run: python -m pytest -v
