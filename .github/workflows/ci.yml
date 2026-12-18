@@ -5,10 +5,18 @@ on:
     branches: [main, 'feature/**']   # main + any feature/... branch
   pull_request:
     branches: [main]                 # PRs that target main
+  workflow_dispatch:                 # Run workflow button: re-run without a code change
+
+env:                                 # ① workflow level: every job, every step
+  APP_NAME: ${{ vars.APP_NAME || 'version-tool' }}   # from repo variable, with fallback
+  BUILD_TYPE: release
+  BUMP_PART: ${{ vars.BUMP_PART || 'patch' }}        # from repo variable, with fallback
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:                             # ② job level: every step in this job
+      BUILD_TYPE: debug              #   overrides "release" from ①
     strategy:
       fail-fast: false               # keep the other versions running if one fails
       matrix:
@@ -24,6 +32,31 @@ jobs:
 
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
+
+      - name: Show build info
+        env:                         # ③ step level: this step only
+          LOG_LEVEL: verbose
+        run: |
+          echo "App:   $APP_NAME"
+          echo "Build: $BUILD_TYPE"
+          echo "Log:   $LOG_LEVEL"
+
+      - name: Work out next version  # saves a value for later steps
+        run: echo "APP_VERSION=$(python -m app.version 1.4.2 $BUMP_PART)" >> "$GITHUB_ENV"
+
+      - name: Use it
+        run: |
+          echo "Building $APP_NAME $APP_VERSION ($BUILD_TYPE)"
+          echo "Log: $LOG_LEVEL"
+
+      - name: Deploy (pretend)
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}   # step level only
+        run: |
+          echo "Deploying $APP_NAME $APP_VERSION"
+          echo "Token is: $DEPLOY_TOKEN"
+          echo "Token length: ${#DEPLOY_TOKEN}"
+          if [ -z "$DEPLOY_TOKEN" ]; then echo "::error::DEPLOY_TOKEN is not set"; exit 1; fi
 
       - name: Run tests
         run: python -m pytest -v
