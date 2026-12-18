@@ -112,6 +112,7 @@ jobs:
   # ---------------------------------------------------------------
   deploy-production:
     needs: [build, deploy-staging]   # build for the version, staging for the order
+    if: github.ref == 'refs/heads/main'   # only attempt it from main (feature branches/PRs: skipped)
     runs-on: ubuntu-latest
     environment:
       name: production               # use the production environment's vars + secrets
