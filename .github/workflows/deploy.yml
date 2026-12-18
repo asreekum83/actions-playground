@@ -1,0 +1,41 @@
+name: Deploy (reusable)
+
+on:
+  workflow_call:                     # only runs when another workflow calls it
+    inputs:
+      environment:
+        description: "Target environment: staging or production"
+        type: string
+        required: true
+      version:
+        description: "Version to deploy, e.g. 1.4.3"
+        type: string
+        required: true
+      app-name:
+        description: "Application name"
+        type: string
+        required: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}    # staging or production, decided by the caller
+      url: ${{ vars.DEPLOY_URL }}        # that environment's variable
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@v8   # same run, so build's artifact is available
+        with:
+          name: app-package
+          path: dist/
+
+      - name: Deploy (pretend)
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}   # that environment's secret
+        run: |
+          if [ -z "$DEPLOY_TOKEN" ]; then echo "::error::DEPLOY_TOKEN is not set"; exit 1; fi
+          echo "Environment:  ${{ inputs.environment }}"
+          echo "Target:       ${{ vars.DEPLOY_URL }}"
+          echo "Token length: ${#DEPLOY_TOKEN}"
+          echo "Caller's \$APP_NAME here: '$APP_NAME'"   # demo: caller's env does NOT reach us
+          echo "Deploying dist/${{ inputs.app-name }}-${{ inputs.version }}.zip"
