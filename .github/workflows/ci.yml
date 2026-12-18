@@ -13,12 +13,12 @@ env:                                 # workflow level: every job, every step
 
 jobs:
   # ---------------------------------------------------------------
-  # 1. BUILD: work out the version
+  # 1. BUILD: work out the version and package the app
   # ---------------------------------------------------------------
   build:
     runs-on: ubuntu-latest
-    outputs:                                             # ② publish to other jobs
-      version: ${{ steps.ver.outputs.version }}          #   job output ← step output
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -29,17 +29,26 @@ jobs:
           python-version: "3.12"
 
       - name: Work out next version
-        id: ver                                          # a name for this step
+        id: ver
         run: |
           V=$(python -m app.version 1.4.2 $BUMP_PART)
           echo "APP_VERSION=$V" >> "$GITHUB_ENV"         # for later steps in THIS job
-          echo "version=$V" >> "$GITHUB_OUTPUT"          # ① for OTHER jobs
+          echo "version=$V" >> "$GITHUB_OUTPUT"          # for OTHER jobs
 
-      - name: Build (pretend)
+      - name: Package
         run: |
-          echo "Building $APP_NAME $APP_VERSION ..."
-          sleep 15                   # pretend this takes a while
-          echo "Build done"
+          mkdir -p dist
+          zip -r "dist/$APP_NAME-$APP_VERSION.zip" app -x '*/__pycache__/*'
+          echo "app=$APP_NAME version=$APP_VERSION commit=${GITHUB_SHA::7} run=${{ github.run_number }}" > dist/build-info.txt
+          ls -la dist
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-package
+          path: dist/
+          if-no-files-found: error
+          retention-days: 5
 
   # ---------------------------------------------------------------
   # 2. TEST: run the tests on 3 Python versions
@@ -71,18 +80,25 @@ jobs:
         run: echo "::error::Tests failed. Open 'Run tests' and search for FAILED"
 
   # ---------------------------------------------------------------
-  # 3. DEPLOY: pretend to ship it
+  # 3. DEPLOY: download the package built by "build" and ship it
   # ---------------------------------------------------------------
   deploy:
     needs: [build, test]             # list build too, to read its outputs
     runs-on: ubuntu-latest
-    env:                                                 # ③ read build's output
+    env:
       APP_VERSION: ${{ needs.build.outputs.version }}
     steps:
+      - name: Download package
+        uses: actions/download-artifact@v8
+        with:
+          name: app-package
+          path: dist/
+
       - name: Deploy (pretend)
         env:
           DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}   # step level only
         run: |
-          echo "Deploying $APP_NAME $APP_VERSION"
-          echo "Token length: ${#DEPLOY_TOKEN}"
           if [ -z "$DEPLOY_TOKEN" ]; then echo "::error::DEPLOY_TOKEN is not set"; exit 1; fi
+          ls -la dist
+          cat dist/build-info.txt
+          echo "Deploying dist/$APP_NAME-$APP_VERSION.zip"
