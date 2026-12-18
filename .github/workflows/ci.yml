@@ -49,6 +49,15 @@ jobs:
           echo "Building $APP_NAME $APP_VERSION ($BUILD_TYPE)"
           echo "Log: $LOG_LEVEL"
 
+      - name: Deploy (pretend)
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}   # step level only
+        run: |
+          echo "Deploying $APP_NAME $APP_VERSION"
+          echo "Token is: $DEPLOY_TOKEN"
+          echo "Token length: ${#DEPLOY_TOKEN}"
+          if [ -z "$DEPLOY_TOKEN" ]; then echo "::error::DEPLOY_TOKEN is not set"; exit 1; fi
+
       - name: Run tests
         run: python -m pytest -v
 
