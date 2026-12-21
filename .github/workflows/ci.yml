@@ -130,7 +130,27 @@ jobs:
           docker rm -f smoke || true
 
   # ---------------------------------------------------------------
-  # 4. DEPLOY TO STAGING: automatic, after the tests pass
+  # 4. AWS LOGIN: swap a GitHub OIDC token for temporary AWS credentials
+  # ---------------------------------------------------------------
+  aws-login:
+    needs: docker
+    if: github.ref == 'refs/heads/main'          # the AWS role trusts only main
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write                # allow this job to ask GitHub for an OIDC token
+      contents: read
+    steps:
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739   # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Who am I?
+        run: aws sts get-caller-identity
+
+  # ---------------------------------------------------------------
+  # 5. DEPLOY TO STAGING: automatic, after the tests pass
   # ---------------------------------------------------------------
   deploy-staging:
     needs: [build, test, docker]
@@ -142,7 +162,7 @@ jobs:
     secrets: inherit                             # pass our secrets along
 
   # ---------------------------------------------------------------
-  # 5. DEPLOY TO PRODUCTION: after staging, main only, needs approval
+  # 6. DEPLOY TO PRODUCTION: after staging, main only, needs approval
   # ---------------------------------------------------------------
   deploy-production:
     needs: [build, deploy-staging]
