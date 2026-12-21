@@ -134,6 +134,7 @@ jobs:
   # ---------------------------------------------------------------
   aws-login:
     needs: docker
+    if: github.ref == 'refs/heads/main'          # the AWS role trusts only main
     runs-on: ubuntu-latest
     permissions:
       id-token: write                # allow this job to ask GitHub for an OIDC token
