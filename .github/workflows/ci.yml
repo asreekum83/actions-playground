@@ -68,10 +68,11 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-          cache: pip                 # cache pip downloads, keyed on requirements.txt
+          cache: pip                 # cache pip downloads...
+          cache-dependency-path: requirements*.txt   # ...keyed on both requirements files
 
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements-dev.txt
 
       - name: Run tests
         run: python -m pytest -v
@@ -81,10 +82,47 @@ jobs:
         run: echo "::error::Tests failed. Open 'Run tests' and search for FAILED"
 
   # ---------------------------------------------------------------
-  # 3. DEPLOY TO STAGING: automatic, after the tests pass
+  # 3. DOCKER: build the image and check that it really runs
+  # ---------------------------------------------------------------
+  docker:
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.build.outputs.version }}   # job output from build
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Build image
+        run: |
+          SHA=${GITHUB_SHA::7}
+          docker build \
+            --build-arg APP_VERSION="$VERSION" \
+            --build-arg GIT_SHA="$SHA" \
+            -t "$APP_NAME:$VERSION" \
+            -t "$APP_NAME:$SHA" \
+            .
+          docker images "$APP_NAME"
+
+      - name: Smoke test
+        run: |
+          docker run -d --name smoke -p 8080:8080 "$APP_NAME:$VERSION"
+          sleep 5
+          curl -fsS -o /dev/null http://localhost:8080/    # -f: fail the step on an HTTP error
+          curl -fsS http://localhost:8080/health
+          curl -fsS http://localhost:8080/version
+
+      - name: Container logs and clean-up
+        if: always()                 # also runs when the smoke test fails
+        run: |
+          docker logs smoke || true
+          docker rm -f smoke || true
+
+  # ---------------------------------------------------------------
+  # 4. DEPLOY TO STAGING: automatic, after the tests pass
   # ---------------------------------------------------------------
   deploy-staging:
-    needs: [build, test]
+    needs: [build, test, docker]
     uses: ./.github/workflows/deploy.yml         # call the reusable workflow
     with:
       environment: staging
@@ -93,7 +131,7 @@ jobs:
     secrets: inherit                             # pass our secrets along
 
   # ---------------------------------------------------------------
-  # 4. DEPLOY TO PRODUCTION: after staging, main only, needs approval
+  # 5. DEPLOY TO PRODUCTION: after staging, main only, needs approval
   # ---------------------------------------------------------------
   deploy-production:
     needs: [build, deploy-staging]

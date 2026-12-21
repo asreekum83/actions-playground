@@ -1,0 +1,4 @@
+# Everything needed to RUN THE TESTS: the runtime packages plus pytest.
+# (The Docker image installs only requirements.txt.)
+-r requirements.txt
+pytest==8.3.4
