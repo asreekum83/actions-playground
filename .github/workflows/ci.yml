@@ -9,7 +9,7 @@ on:
 
 env:                                 # workflow level: every job, every step
   APP_NAME: ${{ vars.APP_NAME || 'version-tool' }}
-  BUMP_PART: ${{ vars.BUMP_PART || 'patch' }}
+  VERSION_PREFIX: "1.4"               # change by hand for a bigger release, e.g. "1.5"
 
 jobs:
   # ---------------------------------------------------------------
@@ -23,15 +23,10 @@ jobs:
       - name: Check out code
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-
-      - name: Work out next version
+      - name: Work out the version
         id: ver
         run: |
-          V=$(python -m app.version 1.4.2 $BUMP_PART)
+          V="$VERSION_PREFIX.${{ github.run_number }}"           # run number grows by 1 every run
           echo "APP_VERSION=$V" >> "$GITHUB_ENV"         # for later steps in THIS job
           echo "version=$V" >> "$GITHUB_OUTPUT"          # for OTHER jobs
 
@@ -121,7 +116,7 @@ jobs:
           name: docker-image
           path: ${{ env.APP_NAME }}-${{ env.VERSION }}.tar
           if-no-files-found: error
-          retention-days: 5
+          retention-days: 1          # only needed until push-image picks it up
 
       - name: Container logs and clean-up
         if: always()                 # also runs when the smoke test fails
@@ -130,24 +125,47 @@ jobs:
           docker rm -f smoke || true
 
   # ---------------------------------------------------------------
-  # 4. AWS LOGIN: swap a GitHub OIDC token for temporary AWS credentials
+  # 4. PUSH IMAGE: send the tested image to ECR (main only)
   # ---------------------------------------------------------------
-  aws-login:
-    needs: docker
+  push-image:
+    needs: [build, docker]
     if: github.ref == 'refs/heads/main'          # the AWS role trusts only main
     runs-on: ubuntu-latest
     permissions:
       id-token: write                # allow this job to ask GitHub for an OIDC token
       contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
     steps:
+      - name: Download image file
+        uses: actions/download-artifact@v8
+        with:
+          name: docker-image
+
+      - name: Load image into Docker
+        run: docker load -i "$APP_NAME-$VERSION.tar"
+
       - name: Log in to AWS
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739   # v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
-      - name: Who am I?
-        run: aws sts get-caller-identity
+      - name: Log in to ECR
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+          echo "IMAGE=$REGISTRY/$APP_NAME" >> "$GITHUB_ENV"
+
+      - name: Tag and push
+        run: |
+          SHA=${GITHUB_SHA::7}
+          docker tag "$APP_NAME:$VERSION" "$IMAGE:$VERSION"
+          docker tag "$APP_NAME:$VERSION" "$IMAGE:$SHA"
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:$SHA"
+          echo "Pushed \`$IMAGE:$VERSION\` (commit \`$SHA\`)" >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------
   # 5. DEPLOY TO STAGING: automatic, after the tests pass
@@ -165,7 +183,7 @@ jobs:
   # 6. DEPLOY TO PRODUCTION: after staging, main only, needs approval
   # ---------------------------------------------------------------
   deploy-production:
-    needs: [build, deploy-staging]
+    needs: [build, push-image, deploy-staging]
     if: github.ref == 'refs/heads/main'          # only attempt it from main
     uses: ./.github/workflows/deploy.yml
     with:
