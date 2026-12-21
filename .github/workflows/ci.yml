@@ -112,6 +112,17 @@ jobs:
           curl -fsS http://localhost:8080/health
           curl -fsS http://localhost:8080/version
 
+      - name: Save image to a file
+        run: docker save -o "$APP_NAME-$VERSION.tar" "$APP_NAME:$VERSION"
+
+      - name: Upload image file
+        uses: actions/upload-artifact@v7
+        with:
+          name: docker-image
+          path: ${{ env.APP_NAME }}-${{ env.VERSION }}.tar
+          if-no-files-found: error
+          retention-days: 5
+
       - name: Container logs and clean-up
         if: always()                 # also runs when the smoke test fails
         run: |
