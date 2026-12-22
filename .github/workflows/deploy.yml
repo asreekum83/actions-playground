@@ -8,11 +8,11 @@ on:
         type: string
         required: true
       version:
-        description: "Version to deploy, e.g. 1.4.3"
+        description: "Image tag to deploy, e.g. 1.4.48"
         type: string
         required: true
       app-name:
-        description: "Application name"
+        description: "Application name (also the ECR repository name)"
         type: string
         required: true
 
@@ -20,21 +20,76 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     environment:
-      name: ${{ inputs.environment }}    # staging or production, decided by the caller
-      url: ${{ vars.DEPLOY_URL }}        # that environment's variable
+      name: ${{ inputs.environment }}            # staging or production, decided by the caller
+      url: ${{ steps.server.outputs.url }}       # link shown on the run page
+    concurrency: deploy-${{ inputs.environment }}  # never two deploys to the same environment at once
+    permissions:
+      id-token: write                # OIDC login to AWS
+      contents: read
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      VERSION: ${{ inputs.version }}
+      APP_NAME: ${{ inputs.app-name }}
+      SERVER_NAME: version-tool-server         # the EC2 Name tag (the IAM policy allows only this server)
     steps:
-      - name: Download package
-        uses: actions/download-artifact@v8   # same run, so build's artifact is available
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739   # v6.3.3
         with:
-          name: app-package
-          path: dist/
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
 
-      - name: Deploy (pretend)
-        env:
-          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}   # that environment's secret
+      - name: Find the server
+        id: server
         run: |
-          if [ -z "$DEPLOY_TOKEN" ]; then echo "::error::DEPLOY_TOKEN is not set"; exit 1; fi
-          echo "Environment:  ${{ inputs.environment }}"
-          echo "Target:       ${{ vars.DEPLOY_URL }}"
-          echo "Token length: ${#DEPLOY_TOKEN}"
-          echo "Deploying dist/${{ inputs.app-name }}-${{ inputs.version }}.zip"
+          read -r ID IP < <(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=$SERVER_NAME" "Name=instance-state-name,Values=running" \
+            --query 'Reservations[0].Instances[0].[InstanceId,PublicIpAddress]' --output text)
+          if [ "$ID" = "None" ] || [ -z "$ID" ]; then
+            echo "::error::No running server named $SERVER_NAME. Start it in the EC2 console first."
+            exit 1
+          fi
+          if [ "$ENVIRONMENT" = "production" ]; then PORT=8080; else PORT=8081; fi
+          echo "Server $ID, public IP $IP, port $PORT"
+          echo "INSTANCE_ID=$ID" >> "$GITHUB_ENV"
+          echo "PORT=$PORT" >> "$GITHUB_ENV"
+          echo "url=http://$IP:$PORT" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy through SSM
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          IMAGE="$REGISTRY/$APP_NAME:$VERSION"
+          NAME="$APP_NAME-$ENVIRONMENT"
+
+          # The commands that run ON THE SERVER (as root), the same ones we typed by hand
+          cat > remote.sh <<EOF
+          set -eu
+          aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $REGISTRY
+          docker pull $IMAGE
+          docker rm -f $NAME || true
+          docker run -d --name $NAME --restart unless-stopped -p $PORT:8080 -e APP_ENV=$ENVIRONMENT $IMAGE
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsS localhost:$PORT/version; then echo; echo "Healthy: $NAME"; docker image prune -af > /dev/null; exit 0; fi
+            sleep 2
+          done
+          echo "Not healthy, container logs:"; docker logs $NAME; exit 1
+          EOF
+          jq -R . remote.sh | jq -s '{commands: .}' > params.json   # one list item per line
+
+          CMD=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Deploy $APP_NAME $VERSION to $ENVIRONMENT" \
+            --parameters file://params.json \
+            --query Command.CommandId --output text)
+          echo "SSM command: $CMD"
+
+          sleep 3
+          aws ssm wait command-executed --command-id "$CMD" --instance-id "$INSTANCE_ID" || true
+          read -r STATUS < <(aws ssm get-command-invocation --command-id "$CMD" --instance-id "$INSTANCE_ID" --query Status --output text)
+          echo "----- output from the server -----"
+          aws ssm get-command-invocation --command-id "$CMD" --instance-id "$INSTANCE_ID" --query StandardOutputContent --output text
+          aws ssm get-command-invocation --command-id "$CMD" --instance-id "$INSTANCE_ID" --query StandardErrorContent --output text
+          echo "----------------------------------"
+          if [ "$STATUS" != "Success" ]; then echo "::error::Deploy failed: SSM status $STATUS"; exit 1; fi
+          echo "Deployed \`$IMAGE\` to **$ENVIRONMENT**: ${{ steps.server.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"
