@@ -1,0 +1,50 @@
+# EKS cluster for version-tool (AWS Deployment using GitHub Actions, Lesson 5)
+#
+# Create:  eksctl create cluster -f eks/cluster.yaml   (about 15-20 minutes)
+# Delete:  eksctl delete cluster -f eks/cluster.yaml --disable-nodegroup-eviction
+#          (delete the Ingress and LoadBalancer Services first, so their load balancers go too)
+#
+# Costs money every hour it exists (about $0.25/h): create and delete it in the same session.
+
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: version-tool
+  region: ap-south-1
+  version: "1.37"            # newest version in standard support ($0.10/h); old versions cost $0.60/h
+  tags:
+    project: version-tool    # copied to every resource, so Billing can filter by it
+
+vpc:
+  cidr: 10.20.0.0/16
+  nat:
+    gateway: Disable         # no NAT gateway (saves ~$0.05/h + data); nodes sit in public subnets instead
+  clusterEndpoints:
+    publicAccess: true       # kubectl from CloudShell and GitHub Actions
+    privateAccess: true      # nodes talk to the API server inside the VPC
+
+accessConfig:
+  authenticationMode: API                       # access entries only (no aws-auth ConfigMap)
+  bootstrapClusterCreatorAdminPermissions: true # whoever runs eksctl becomes cluster admin
+
+addons:
+  - name: vpc-cni            # pod networking: every pod gets a VPC IP
+  - name: coredns            # DNS inside the cluster
+  - name: kube-proxy         # Service routing on each node
+  - name: eks-pod-identity-agent   # lets pods get their own IAM role (load balancer controller, 5C)
+
+managedNodeGroups:
+  - name: workers
+    instanceType: t3.medium  # 17 pods per node (t3.small allows only 11)
+    amiFamily: AmazonLinux2023
+    desiredCapacity: 2
+    minSize: 2
+    maxSize: 3
+    volumeSize: 20
+    volumeType: gp3
+    privateNetworking: false # public subnets, because NAT is off
+    ssh:
+      allow: false           # no SSH, same rule as the EC2 server
+    labels:
+      role: workers
