@@ -168,26 +168,31 @@ jobs:
           echo "Pushed \`$IMAGE:$VERSION\` (commit \`$SHA\`)" >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------
-  # 5. DEPLOY TO STAGING: automatic, after the tests pass
+  # 5. DEPLOY TO STAGING: automatic, after the image is in ECR
   # ---------------------------------------------------------------
   deploy-staging:
-    needs: [build, test, docker]
+    needs: [build, push-image]
+    if: github.ref == 'refs/heads/main'          # the image only exists for main
     uses: ./.github/workflows/deploy.yml         # call the reusable workflow
+    permissions:
+      id-token: write                # the called workflow needs it, so the caller must allow it
+      contents: read
     with:
       environment: staging
       version: ${{ needs.build.outputs.version }}
       app-name: ${{ vars.APP_NAME || 'version-tool' }}
-    secrets: inherit                             # pass our secrets along
 
   # ---------------------------------------------------------------
   # 6. DEPLOY TO PRODUCTION: after staging, main only, needs approval
   # ---------------------------------------------------------------
   deploy-production:
-    needs: [build, push-image, deploy-staging]
+    needs: [build, deploy-staging]
     if: github.ref == 'refs/heads/main'          # only attempt it from main
     uses: ./.github/workflows/deploy.yml
+    permissions:
+      id-token: write
+      contents: read
     with:
       environment: production
       version: ${{ needs.build.outputs.version }}
       app-name: ${{ vars.APP_NAME || 'version-tool' }}
-    secrets: inherit
