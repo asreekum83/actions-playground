@@ -43,6 +43,8 @@ spec:
           labelSelector:
             matchLabels:
               app: version-tool
+          matchLabelKeys:
+            - pod-template-hash      # count only pods of the SAME version (old pods are ignored during an update)
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001             # the appuser created in the Dockerfile
