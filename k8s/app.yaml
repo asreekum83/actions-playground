@@ -6,7 +6,11 @@
 #   export NAMESPACE=staging                       # or production
 #   export IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/version-tool:1.4.51
 #   export ALLOWED_CIDR=<your home IPv4>/32        # who may open the app
+#   export LB_PORT=8081                            # ALB port for this environment: staging 8081, production 80
 #   envsubst < k8s/app.yaml | kubectl apply -f -
+#
+# Both environments share ONE ALB (same group.name); each gets its own listener port.
+# Needs the AWS Load Balancer Controller installed in the cluster.
 
 apiVersion: v1
 kind: Namespace
@@ -87,12 +91,39 @@ metadata:
   labels:
     app: version-tool
 spec:
-  type: LoadBalancer                 # quick start: AWS creates a load balancer with a public DNS name
-  loadBalancerSourceRanges:
-    - ${ALLOWED_CIDR}                # only your IP may reach it (like the EC2 security group)
+  type: ClusterIP                    # internal only; the Ingress below brings traffic in (was LoadBalancer = one Classic LB each)
   selector:
     app: version-tool                # send traffic to pods with this label
   ports:
     - name: http
-      port: 80                       # load balancer listens on 80
-      targetPort: http               # ...and forwards to the pod's port 8080
+      port: 80
+      targetPort: http               # the pod's port 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: version-tool
+  namespace: ${NAMESPACE}
+  labels:
+    app: version-tool
+  annotations:
+    alb.ingress.kubernetes.io/group.name: version-tool        # Ingresses with the same group share ONE ALB
+    alb.ingress.kubernetes.io/load-balancer-name: version-tool
+    alb.ingress.kubernetes.io/scheme: internet-facing          # public ALB, in the public subnets
+    alb.ingress.kubernetes.io/target-type: ip                  # targets = pod IPs directly (no NodePort hop)
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": ${LB_PORT}}]'
+    alb.ingress.kubernetes.io/inbound-cidrs: ${ALLOWED_CIDR}   # only your IP may reach it
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/tags: project=version-tool
+spec:
+  ingressClassName: alb              # handled by the AWS Load Balancer Controller
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: version-tool
+                port:
+                  name: http

@@ -34,6 +34,15 @@ addons:
   - name: kube-proxy         # Service routing on each node
   - name: eks-pod-identity-agent   # lets pods get their own IAM role (load balancer controller, 5C)
 
+iam:
+  podIdentityAssociations:   # EKS Pod Identity: give one Kubernetes service account its own IAM role
+    - namespace: kube-system
+      serviceAccountName: aws-load-balancer-controller
+      createServiceAccount: true
+      roleName: version-tool-lb-controller
+      wellKnownPolicies:
+        awsLoadBalancerController: true   # eksctl attaches the controller's standard IAM policy (create/modify ALBs, target groups, SGs)
+
 autoModeConfig:
   enabled: false             # managed node group below, not EKS Auto Mode (newer eksctl turns Auto Mode on by default)
 
