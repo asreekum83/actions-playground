@@ -72,6 +72,7 @@ jobs:
           envsubst '$NAMESPACE $IMAGE $ALLOWED_CIDR $LB_PORT' < k8s/app.yaml | kubectl apply -f -
 
       - name: Wait for the rolling update
+        id: rollout
         run: kubectl rollout status deployment/version-tool -n "$NAMESPACE" --timeout=180s
 
       - name: Show what went wrong
@@ -80,6 +81,14 @@ jobs:
           kubectl get pods -n "$NAMESPACE" -o wide || true
           kubectl describe deployment version-tool -n "$NAMESPACE" | tail -25 || true
           kubectl get events -n "$NAMESPACE" --sort-by=.lastTimestamp | tail -20 || true
+
+      - name: Roll back to the previous version
+        if: failure() && steps.rollout.outcome == 'failure'   # only when the NEW version never became ready
+        run: |
+          kubectl rollout undo deployment/version-tool -n "$NAMESPACE"
+          kubectl rollout status deployment/version-tool -n "$NAMESPACE" --timeout=120s
+          echo "::error::$APP_NAME $VERSION did not become ready in $NAMESPACE, so it was rolled back to the previous version."
+          echo "Rolled back: **$APP_NAME $VERSION** never became ready in **$NAMESPACE**" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Find the URL
         id: url
