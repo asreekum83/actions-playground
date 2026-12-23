@@ -7,16 +7,12 @@
 #   export IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/version-tool:1.4.51
 #   export ALLOWED_CIDR=<your home IPv4>/32        # who may open the app
 #   export LB_PORT=8081                            # ALB port for this environment: staging 8081, production 80
-#   envsubst < k8s/app.yaml | kubectl apply -f -
+#   envsubst '$NAMESPACE $IMAGE $ALLOWED_CIDR $LB_PORT' < k8s/app.yaml | kubectl apply -f -
 #
+# Normally the pipeline does this (.github/workflows/deploy.yml). The namespaces must already
+# exist (k8s/namespaces.yaml), and the AWS Load Balancer Controller must be installed.
 # Both environments share ONE ALB (same group.name); each gets its own listener port.
-# Needs the AWS Load Balancer Controller installed in the cluster.
 
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: ${NAMESPACE}
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:

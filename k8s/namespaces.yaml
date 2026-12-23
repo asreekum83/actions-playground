@@ -1,0 +1,17 @@
+# Namespaces for version-tool (AWS Deployment using GitHub Actions, Lesson 5)
+#
+# Applied ONCE by a cluster admin (you, from CloudShell), right after creating the cluster:
+#   kubectl apply -f k8s/namespaces.yaml
+#
+# The pipeline is NOT allowed to do this: its EKS access entry is limited to these two
+# namespaces, and a Namespace object itself is cluster-wide.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: staging
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: production
