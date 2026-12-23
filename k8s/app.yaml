@@ -1,0 +1,125 @@
+# version-tool on Kubernetes (AWS Deployment using GitHub Actions, Lesson 5)
+#
+# One template for both environments. ${...} values are filled in by envsubst at deploy time,
+# so the account ID (in the image address) and home IP never go into this public repo.
+#
+#   export NAMESPACE=staging                       # or production
+#   export IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/version-tool:1.4.51
+#   export ALLOWED_CIDR=<your home IPv4>/32        # who may open the app
+#   export LB_PORT=8081                            # ALB port for this environment: staging 8081, production 80
+#   envsubst '$NAMESPACE $IMAGE $ALLOWED_CIDR $LB_PORT' < k8s/app.yaml | kubectl apply -f -
+#
+# Normally the pipeline does this (.github/workflows/deploy.yml). The namespaces must already
+# exist (k8s/namespaces.yaml), and the AWS Load Balancer Controller must be installed.
+# Both environments share ONE ALB (same group.name); each gets its own listener port.
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: version-tool
+  namespace: ${NAMESPACE}
+  labels:
+    app: version-tool
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5            # keep 5 old ReplicaSets, so `kubectl rollout undo` has something to go back to
+  selector:
+    matchLabels:
+      app: version-tool
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                    # start 1 new pod first...
+      maxUnavailable: 0              # ...and never drop below 2 ready pods (no downtime)
+  template:
+    metadata:
+      labels:
+        app: version-tool
+    spec:
+      topologySpreadConstraints:     # put the 2 pods on different nodes (and so different AZs)
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: version-tool
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001             # the appuser created in the Dockerfile
+      containers:
+        - name: app
+          image: ${IMAGE}
+          ports:
+            - name: http
+              containerPort: 8080    # gunicorn listens here (Dockerfile CMD)
+          env:
+            - name: APP_ENV
+              value: ${NAMESPACE}    # shown as the environment badge on the web page
+          readinessProbe:            # "may I get traffic?" Failing = removed from the Service, not restarted
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:             # "am I stuck?" Failing 3 times = container restarted
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:                # what the scheduler reserves on a node
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 256Mi          # over this = killed (OOMKilled). No CPU limit on purpose: avoids throttling
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: version-tool
+  namespace: ${NAMESPACE}
+  labels:
+    app: version-tool
+spec:
+  type: ClusterIP                    # internal only; the Ingress below brings traffic in (was LoadBalancer = one Classic LB each)
+  selector:
+    app: version-tool                # send traffic to pods with this label
+  ports:
+    - name: http
+      port: 80
+      targetPort: http               # the pod's port 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: version-tool
+  namespace: ${NAMESPACE}
+  labels:
+    app: version-tool
+  annotations:
+    alb.ingress.kubernetes.io/group.name: version-tool        # Ingresses with the same group share ONE ALB
+    alb.ingress.kubernetes.io/load-balancer-name: version-tool
+    alb.ingress.kubernetes.io/scheme: internet-facing          # public ALB, in the public subnets
+    alb.ingress.kubernetes.io/target-type: ip                  # targets = pod IPs directly (no NodePort hop)
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": ${LB_PORT}}]'
+    alb.ingress.kubernetes.io/inbound-cidrs: ${ALLOWED_CIDR}   # only your IP may reach it
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/tags: project=version-tool
+spec:
+  ingressClassName: alb              # handled by the AWS Load Balancer Controller
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: version-tool
+                port:
+                  name: http

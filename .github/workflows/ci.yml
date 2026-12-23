@@ -181,6 +181,8 @@ jobs:
       environment: staging
       version: ${{ needs.build.outputs.version }}
       app-name: ${{ vars.APP_NAME || 'version-tool' }}
+    secrets:
+      allowed-cidr: ${{ secrets.ALLOWED_CIDR }}  # passed explicitly (only this one secret, not "inherit")
 
   # ---------------------------------------------------------------
   # 6. DEPLOY TO PRODUCTION: after staging, main only, needs approval
@@ -196,3 +198,5 @@ jobs:
       environment: production
       version: ${{ needs.build.outputs.version }}
       app-name: ${{ vars.APP_NAME || 'version-tool' }}
+    secrets:
+      allowed-cidr: ${{ secrets.ALLOWED_CIDR }}
