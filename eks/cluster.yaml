@@ -4,7 +4,7 @@
 # Delete:  eksctl delete cluster -f eks/cluster.yaml --disable-nodegroup-eviction
 #          (delete the Ingress and LoadBalancer Services first, so their load balancers go too)
 #
-# Costs money every hour it exists (about $0.25/h): create and delete it in the same session.
+# Costs money every hour it exists (about $0.32/h): create and delete it in the same session.
 
 apiVersion: eksctl.io/v1alpha5
 kind: ClusterConfig
@@ -34,9 +34,13 @@ addons:
   - name: kube-proxy         # Service routing on each node
   - name: eks-pod-identity-agent   # lets pods get their own IAM role (load balancer controller, 5C)
 
+autoModeConfig:
+  enabled: false             # managed node group below, not EKS Auto Mode (newer eksctl turns Auto Mode on by default)
+
 managedNodeGroups:
-  - name: workers
-    instanceType: t3.medium  # 17 pods per node (t3.small allows only 11)
+  - name: nodes
+    instanceType: c7i-flex.large  # x86, 2 vCPU / 4 GB, 29 pods per node; free plan refuses t3.medium
+                                  # (allowed types: aws ec2 describe-instance-types --filters Name=free-tier-eligible,Values=true)
     amiFamily: AmazonLinux2023
     desiredCapacity: 2
     minSize: 2
